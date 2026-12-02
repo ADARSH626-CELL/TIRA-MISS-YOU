@@ -1,0 +1,6 @@
+{
+  "name": "Catch The Tiramisu — Café Arcade & Coupon System",
+  "description": "Mobile-first dessert café arcade game where customers play Catch The Tiramisu, win up to 30% OFF discount coupons, and redeem QR coupons at the counter.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

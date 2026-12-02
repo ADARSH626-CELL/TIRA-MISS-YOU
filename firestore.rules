@@ -1,0 +1,357 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 1: Global Default-Deny Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        ('email' in request.auth.token &&
+         'email_verified' in request.auth.token &&
+         request.auth.token.email == 'lt6513444@gmail.com' &&
+         request.auth.token.email_verified == true) ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // --- Entity Validation Blueprints ---
+    function isValidAdminUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'role', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'role', 'createdAt']) &&
+        isValidId(data.uid) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+        data.role in ['owner', 'staff'] &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidAdminSettings(data) {
+      return data.keys().hasAll([
+        'cafeName', 'gameDurationSec', 'maxAttempts', 'resetIntervalHours',
+        'couponExpiryHours', 'maxDiscountPercent', 'isGameEnabled',
+        'dailyDiscountBudget', 'maxDailyCoupons', 'tiers', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'cafeName', 'gameDurationSec', 'maxAttempts', 'resetIntervalHours',
+        'couponExpiryHours', 'maxDiscountPercent', 'isGameEnabled',
+        'dailyDiscountBudget', 'maxDailyCoupons', 'tiers', 'updatedAt'
+      ]) &&
+      data.cafeName is string && data.cafeName.size() >= 1 && data.cafeName.size() <= 80 &&
+      data.gameDurationSec is int && data.gameDurationSec >= 5 && data.gameDurationSec <= 120 &&
+      data.maxAttempts is int && data.maxAttempts >= 1 && data.maxAttempts <= 50 &&
+      data.resetIntervalHours is number && data.resetIntervalHours >= 0.1 && data.resetIntervalHours <= 168 &&
+      data.couponExpiryHours is number && data.couponExpiryHours >= 1 && data.couponExpiryHours <= 720 &&
+      data.maxDiscountPercent is int && data.maxDiscountPercent >= 1 && data.maxDiscountPercent <= 100 &&
+      data.isGameEnabled is bool &&
+      data.dailyDiscountBudget is number && data.dailyDiscountBudget >= 0 && data.dailyDiscountBudget <= 1000000 &&
+      data.maxDailyCoupons is int && data.maxDailyCoupons >= 1 && data.maxDailyCoupons <= 100000 &&
+      data.tiers is list && data.tiers.size() >= 1 && data.tiers.size() <= 10 &&
+      data.tiers[0] is map &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidCustomer(data) {
+      return data.keys().hasAll([
+        'uid', 'deviceId', 'totalGamesPlayed', 'manualResetAtMs', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'uid', 'deviceId', 'totalGamesPlayed', 'manualResetAtMs', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.uid) &&
+      isValidId(data.deviceId) &&
+      data.deviceId.size() >= 4 &&
+      data.totalGamesPlayed is int && data.totalGamesPlayed >= 0 && data.totalGamesPlayed <= 1000000 &&
+      data.manualResetAtMs is number && data.manualResetAtMs >= 0 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidGameAttempt(data) {
+      return data.keys().hasAll(['attemptId', 'customerId', 'deviceId', 'sessionId', 'createdAtMs', 'status', 'createdAt']) &&
+        data.keys().hasOnly(['attemptId', 'customerId', 'deviceId', 'sessionId', 'createdAtMs', 'status', 'createdAt']) &&
+        isValidId(data.attemptId) &&
+        isValidId(data.customerId) &&
+        isValidId(data.deviceId) &&
+        isValidId(data.sessionId) &&
+        data.createdAtMs is number && data.createdAtMs > 0 &&
+        data.status in ['started', 'completed'] &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidGameSession(data) {
+      return data.keys().hasAll([
+        'sessionId', 'customerId', 'attemptId', 'durationSec',
+        'score', 'discountPercent', 'status', 'serverToken', 'createdAt', 'completedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'sessionId', 'customerId', 'attemptId', 'durationSec',
+        'score', 'discountPercent', 'status', 'serverToken', 'createdAt', 'completedAt'
+      ]) &&
+      isValidId(data.sessionId) &&
+      isValidId(data.customerId) &&
+      isValidId(data.attemptId) &&
+      data.durationSec is int && data.durationSec >= 5 && data.durationSec <= 120 &&
+      data.score is int && data.score >= 0 && data.score <= 500 &&
+      data.discountPercent is int && data.discountPercent >= 0 && data.discountPercent <= 100 &&
+      data.status in ['active', 'completed'] &&
+      data.serverToken is string && data.serverToken.size() >= 16 && data.serverToken.size() <= 512 &&
+      data.createdAt is timestamp &&
+      data.completedAt is timestamp;
+    }
+
+    function isValidCoupon(data) {
+      return data.keys().hasAll([
+        'couponId', 'couponCode', 'customerId', 'deviceId', 'sessionId',
+        'score', 'discountPercent', 'status', 'serverSignature',
+        'createdAtMs', 'expiresAtMs', 'redeemedAtMs', 'redeemedBy', 'createdAt'
+      ]) &&
+      data.keys().hasOnly([
+        'couponId', 'couponCode', 'customerId', 'deviceId', 'sessionId',
+        'score', 'discountPercent', 'status', 'serverSignature',
+        'createdAtMs', 'expiresAtMs', 'redeemedAtMs', 'redeemedBy', 'createdAt'
+      ]) &&
+      isValidId(data.couponId) &&
+      data.couponCode is string && data.couponCode.size() >= 4 && data.couponCode.size() <= 64 &&
+      data.couponCode.matches('^[A-Z0-9\\-]+$') &&
+      isValidId(data.customerId) &&
+      isValidId(data.deviceId) &&
+      isValidId(data.sessionId) &&
+      data.score is int && data.score >= 0 && data.score <= 500 &&
+      data.discountPercent is int && data.discountPercent >= 0 && data.discountPercent <= 100 &&
+      data.status in ['active', 'redeemed', 'expired'] &&
+      data.serverSignature is string && data.serverSignature.size() >= 16 && data.serverSignature.size() <= 256 &&
+      data.createdAtMs is number && data.createdAtMs > 0 &&
+      data.expiresAtMs is number && data.expiresAtMs > data.createdAtMs &&
+      data.redeemedAtMs is number && data.redeemedAtMs >= 0 &&
+      data.redeemedBy is string && data.redeemedBy.size() <= 200 &&
+      data.createdAt is timestamp;
+    }
+
+    function isValidRedemption(data) {
+      return data.keys().hasAll([
+        'redemptionId', 'couponId', 'couponCode', 'customerId', 'deviceId',
+        'discountPercent', 'redeemedByUid', 'redeemedByEmail', 'method', 'createdAt'
+      ]) &&
+      data.keys().hasOnly([
+        'redemptionId', 'couponId', 'couponCode', 'customerId', 'deviceId',
+        'discountPercent', 'redeemedByUid', 'redeemedByEmail', 'method', 'createdAt'
+      ]) &&
+      isValidId(data.redemptionId) &&
+      isValidId(data.couponId) &&
+      data.couponCode is string && data.couponCode.size() >= 4 && data.couponCode.size() <= 64 &&
+      isValidId(data.customerId) &&
+      data.deviceId is string && data.deviceId.size() <= 128 &&
+      data.discountPercent is int && data.discountPercent >= 0 && data.discountPercent <= 100 &&
+      isValidId(data.redeemedByUid) &&
+      data.redeemedByEmail is string && data.redeemedByEmail.size() <= 200 &&
+      data.method in ['qr_scan', 'manual_code', 'admin_panel'] &&
+      data.createdAt is timestamp;
+    }
+
+    function isValidDailyStatistic(data) {
+      return data.keys().hasAll([
+        'dateKey', 'gamesPlayed', 'couponsGenerated', 'couponsRedeemed',
+        'totalDiscountAwarded', 'totalDiscountRedeemed', 'uniqueCustomers', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'dateKey', 'gamesPlayed', 'couponsGenerated', 'couponsRedeemed',
+        'totalDiscountAwarded', 'totalDiscountRedeemed', 'uniqueCustomers', 'updatedAt'
+      ]) &&
+      data.dateKey is string && data.dateKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+      data.gamesPlayed is int && data.gamesPlayed >= 0 &&
+      data.couponsGenerated is int && data.couponsGenerated >= 0 &&
+      data.couponsRedeemed is int && data.couponsRedeemed >= 0 &&
+      data.totalDiscountAwarded is number && data.totalDiscountAwarded >= 0 &&
+      data.totalDiscountRedeemed is number && data.totalDiscountRedeemed >= 0 &&
+      data.uniqueCustomers is int && data.uniqueCustomers >= 0 &&
+      data.updatedAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    // 1. Admins registry
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && (isAdmin() || isOwner(adminId));
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(adminId) && isValidAdminUser(incoming()) &&
+        incoming().uid == adminId && incoming().createdAt == request.time;
+      allow update: if isAdmin() && isValidId(adminId) && isValidAdminUser(incoming()) &&
+        incoming().uid == existing().uid && incoming().createdAt == existing().createdAt;
+      allow delete: if isAdmin() && isValidId(adminId);
+    }
+
+    // 2. Global Game Settings (public read on 'global' config only)
+    match /admin_settings/{settingId} {
+      allow get: if isValidId(settingId) && (settingId == 'global' || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(settingId) && isValidAdminSettings(incoming()) &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(settingId) && isValidAdminSettings(incoming()) &&
+        incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // 3. Anonymous Device Profiles (customers collection)
+    match /customers/{customerId} {
+      allow get: if isValidId(customerId) && (isOwner(customerId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(customerId) && isOwner(customerId) && isValidCustomer(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        incoming().totalGamesPlayed == 0 &&
+        incoming().manualResetAtMs == 0 &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(customerId) && isValidCustomer(incoming()) && (
+        (isAdmin() &&
+          incoming().uid == existing().uid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['manualResetAtMs', 'updatedAt'])) ||
+        (isOwner(customerId) &&
+          incoming().uid == existing().uid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().manualResetAtMs == existing().manualResetAtMs &&
+          incoming().totalGamesPlayed == existing().totalGamesPlayed + 1 &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['totalGamesPlayed', 'deviceId', 'updatedAt']))
+      );
+      allow delete: if false;
+    }
+
+    // 4. Game Attempts (3-chances-per-3-hours device limit)
+    match /game_attempts/{attemptId} {
+      allow get: if isValidId(attemptId) && ((isSignedIn() && existing().customerId == request.auth.uid) || isAdmin());
+      allow list: if (isSignedIn() && resource.data.customerId == request.auth.uid) || isAdmin();
+      allow create: if isValidId(attemptId) && isSignedIn() && isValidGameAttempt(incoming()) &&
+        incoming().attemptId == attemptId &&
+        incoming().customerId == request.auth.uid &&
+        incoming().status == 'started' &&
+        incoming().createdAt == request.time;
+      allow update: if isValidId(attemptId) && isValidGameAttempt(incoming()) && (
+        isAdmin() ||
+        (isSignedIn() &&
+          existing().customerId == request.auth.uid &&
+          existing().status == 'started' &&
+          incoming().status == 'completed' &&
+          incoming().attemptId == existing().attemptId &&
+          incoming().customerId == existing().customerId &&
+          incoming().deviceId == existing().deviceId &&
+          incoming().sessionId == existing().sessionId &&
+          incoming().createdAtMs == existing().createdAtMs &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['status']))
+      );
+      allow delete: if isAdmin() && isValidId(attemptId);
+    }
+
+    // 5. Game Sessions
+    match /game_sessions/{sessionId} {
+      allow get: if isValidId(sessionId) && ((isSignedIn() && existing().customerId == request.auth.uid) || isAdmin());
+      allow list: if (isSignedIn() && resource.data.customerId == request.auth.uid) || isAdmin();
+      allow create: if isValidId(sessionId) && isSignedIn() && isValidGameSession(incoming()) &&
+        incoming().sessionId == sessionId &&
+        incoming().customerId == request.auth.uid &&
+        incoming().status == 'active' &&
+        incoming().score == 0 &&
+        incoming().discountPercent == 0 &&
+        incoming().createdAt == request.time &&
+        incoming().completedAt == request.time;
+      allow update: if isValidId(sessionId) && isValidGameSession(incoming()) && (
+        isAdmin() ||
+        (isSignedIn() &&
+          existing().customerId == request.auth.uid &&
+          existing().status == 'active' &&
+          incoming().status == 'completed' &&
+          incoming().sessionId == existing().sessionId &&
+          incoming().customerId == existing().customerId &&
+          incoming().attemptId == existing().attemptId &&
+          incoming().durationSec == existing().durationSec &&
+          incoming().serverToken == existing().serverToken &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().completedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['score', 'discountPercent', 'status', 'completedAt']))
+      );
+      allow delete: if false;
+    }
+
+    // 6. Coupons (single-use, terminal lock on redeemed, customer cannot modify after creation)
+    match /coupons/{couponId} {
+      allow get: if isValidId(couponId) && ((isSignedIn() && existing().customerId == request.auth.uid) || isAdmin());
+      allow list: if (isSignedIn() && resource.data.customerId == request.auth.uid) || isAdmin();
+      allow create: if isValidId(couponId) && isSignedIn() && isValidCoupon(incoming()) &&
+        incoming().couponId == couponId &&
+        incoming().couponCode == couponId &&
+        incoming().customerId == request.auth.uid &&
+        incoming().status == 'active' &&
+        incoming().redeemedAtMs == 0 &&
+        incoming().redeemedBy == '' &&
+        incoming().createdAt == request.time;
+      allow update: if isValidId(couponId) && isAdmin() && isValidCoupon(incoming()) &&
+        existing().status == 'active' &&
+        incoming().status in ['redeemed', 'expired'] &&
+        incoming().couponId == existing().couponId &&
+        incoming().couponCode == existing().couponCode &&
+        incoming().customerId == existing().customerId &&
+        incoming().deviceId == existing().deviceId &&
+        incoming().sessionId == existing().sessionId &&
+        incoming().score == existing().score &&
+        incoming().discountPercent == existing().discountPercent &&
+        incoming().serverSignature == existing().serverSignature &&
+        incoming().createdAtMs == existing().createdAtMs &&
+        incoming().expiresAtMs == existing().expiresAtMs &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'redeemedAtMs', 'redeemedBy']);
+      allow delete: if false;
+    }
+
+    // 7. Redemptions (admin-only audit log)
+    match /redemptions/{redemptionId} {
+      allow get: if isValidId(redemptionId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(redemptionId) && isAdmin() && isValidRedemption(incoming()) &&
+        incoming().redemptionId == redemptionId &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    // 8. Daily Statistics
+    match /daily_statistics/{dateKey} {
+      allow get: if isValidId(dateKey) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(dateKey) && isAdmin() && isValidDailyStatistic(incoming()) &&
+        incoming().dateKey == dateKey &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(dateKey) && isAdmin() && isValidDailyStatistic(incoming()) &&
+        incoming().dateKey == existing().dateKey &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'gamesPlayed', 'couponsGenerated', 'couponsRedeemed',
+          'totalDiscountAwarded', 'totalDiscountRedeemed', 'uniqueCustomers', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+  }
+}

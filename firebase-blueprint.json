@@ -1,0 +1,230 @@
+{
+  "entities": {
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized cafe owner or staff member permitted to access the admin dashboard and redeem coupons.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "minLength": 3, "maxLength": 200 },
+        "role": { "type": "string", "enum": ["owner", "staff"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "role", "createdAt"]
+    },
+    "AdminSettings": {
+      "title": "AdminSettings",
+      "description": "Configurable gameplay, attempt limits, coupon expiry, budget caps, and reward tiers.",
+      "type": "object",
+      "properties": {
+        "cafeName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "gameDurationSec": { "type": "number" },
+        "maxAttempts": { "type": "number" },
+        "resetIntervalHours": { "type": "number" },
+        "couponExpiryHours": { "type": "number" },
+        "maxDiscountPercent": { "type": "number" },
+        "isGameEnabled": { "type": "boolean" },
+        "dailyDiscountBudget": { "type": "number" },
+        "maxDailyCoupons": { "type": "number" },
+        "tiers": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "cafeName",
+        "gameDurationSec",
+        "maxAttempts",
+        "resetIntervalHours",
+        "couponExpiryHours",
+        "maxDiscountPercent",
+        "isGameEnabled",
+        "dailyDiscountBudget",
+        "maxDailyCoupons",
+        "tiers",
+        "updatedAt"
+      ]
+    },
+    "Customer": {
+      "title": "Customer",
+      "description": "Anonymous device profile keyed by Firebase Anonymous Auth UID without personal info.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "deviceId": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "totalGamesPlayed": { "type": "number" },
+        "manualResetAtMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "deviceId", "totalGamesPlayed", "manualResetAtMs", "createdAt", "updatedAt"]
+    },
+    "GameAttempt": {
+      "title": "GameAttempt",
+      "description": "Attempt timestamp record enforcing the 3-chances-per-3-hours device limit.",
+      "type": "object",
+      "properties": {
+        "attemptId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "deviceId": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sessionId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAtMs": { "type": "number" },
+        "status": { "type": "string", "enum": ["started", "completed"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["attemptId", "customerId", "deviceId", "sessionId", "createdAtMs", "status", "createdAt"]
+    },
+    "GameSession": {
+      "title": "GameSession",
+      "description": "Server-signed 20-second Catch The Tiramisu gameplay session.",
+      "type": "object",
+      "properties": {
+        "sessionId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "attemptId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "durationSec": { "type": "number" },
+        "score": { "type": "number" },
+        "discountPercent": { "type": "number" },
+        "status": { "type": "string", "enum": ["active", "completed"] },
+        "serverToken": { "type": "string", "minLength": 16, "maxLength": 512 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "completedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "sessionId",
+        "customerId",
+        "attemptId",
+        "durationSec",
+        "score",
+        "discountPercent",
+        "status",
+        "serverToken",
+        "createdAt",
+        "completedAt"
+      ]
+    },
+    "Coupon": {
+      "title": "Coupon",
+      "description": "Single-use discount coupon generated upon completing a game session.",
+      "type": "object",
+      "properties": {
+        "couponId": { "type": "string", "minLength": 4, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "couponCode": { "type": "string", "minLength": 4, "maxLength": 64, "pattern": "^[A-Z0-9\\-]+$" },
+        "customerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "deviceId": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sessionId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "score": { "type": "number" },
+        "discountPercent": { "type": "number" },
+        "status": { "type": "string", "enum": ["active", "redeemed", "expired"] },
+        "serverSignature": { "type": "string", "minLength": 16, "maxLength": 256 },
+        "createdAtMs": { "type": "number" },
+        "expiresAtMs": { "type": "number" },
+        "redeemedAtMs": { "type": "number" },
+        "redeemedBy": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "couponId",
+        "couponCode",
+        "customerId",
+        "deviceId",
+        "sessionId",
+        "score",
+        "discountPercent",
+        "status",
+        "serverSignature",
+        "createdAtMs",
+        "expiresAtMs",
+        "redeemedAtMs",
+        "redeemedBy",
+        "createdAt"
+      ]
+    },
+    "Redemption": {
+      "title": "Redemption",
+      "description": "Audit log record created atomically when cafe staff redeem a customer coupon.",
+      "type": "object",
+      "properties": {
+        "redemptionId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "couponId": { "type": "string", "minLength": 4, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "couponCode": { "type": "string", "minLength": 4, "maxLength": 64, "pattern": "^[A-Z0-9\\-]+$" },
+        "customerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "deviceId": { "type": "string", "maxLength": 128 },
+        "discountPercent": { "type": "number" },
+        "redeemedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "redeemedByEmail": { "type": "string", "maxLength": 200 },
+        "method": { "type": "string", "enum": ["qr_scan", "manual_code", "admin_panel"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "redemptionId",
+        "couponId",
+        "couponCode",
+        "customerId",
+        "deviceId",
+        "discountPercent",
+        "redeemedByUid",
+        "redeemedByEmail",
+        "method",
+        "createdAt"
+      ]
+    },
+    "DailyStatistic": {
+      "title": "DailyStatistic",
+      "description": "Aggregated daily metrics snapshot maintained by admin reporting.",
+      "type": "object",
+      "properties": {
+        "dateKey": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "gamesPlayed": { "type": "number" },
+        "couponsGenerated": { "type": "number" },
+        "couponsRedeemed": { "type": "number" },
+        "totalDiscountAwarded": { "type": "number" },
+        "totalDiscountRedeemed": { "type": "number" },
+        "uniqueCustomers": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "dateKey",
+        "gamesPlayed",
+        "couponsGenerated",
+        "couponsRedeemed",
+        "totalDiscountAwarded",
+        "totalDiscountRedeemed",
+        "uniqueCustomers",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Authorized admin accounts."
+    },
+    "/admin_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/AdminSettings" },
+      "description": "Global cafe game settings and discount tier rules."
+    },
+    "/customers/{customerId}": {
+      "schema": { "$ref": "#/entities/Customer" },
+      "description": "Anonymous device profiles keyed by Firebase Anonymous UID."
+    },
+    "/game_attempts/{attemptId}": {
+      "schema": { "$ref": "#/entities/GameAttempt" },
+      "description": "Attempt logs enforcing the 3 attempts per 3 hours device limit."
+    },
+    "/game_sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/GameSession" },
+      "description": "Gameplay sessions with scores and server tokens."
+    },
+    "/coupons/{couponId}": {
+      "schema": { "$ref": "#/entities/Coupon" },
+      "description": "Unique discount coupons keyed by couponCode."
+    },
+    "/redemptions/{redemptionId}": {
+      "schema": { "$ref": "#/entities/Redemption" },
+      "description": "Immutable counter redemption audit logs."
+    },
+    "/daily_statistics/{dateKey}": {
+      "schema": { "$ref": "#/entities/DailyStatistic" },
+      "description": "Daily cafe analytics snapshots."
+    }
+  }
+}
